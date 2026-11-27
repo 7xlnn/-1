@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
 import { fetchTeacherList, deleteSubmission, fetchTeacherStats, SubmissionListItem, SubmissionType, TeacherStats } from '@/services/homework'
 import { useIdentity } from '@/store/identity'
 import { ClipboardCheck, ChevronRight, LogOut, Trash2, Users, FileCheck, Hourglass, Star, ChartColumn, ChartBarBig } from 'lucide-react-taro'
@@ -30,6 +31,8 @@ export default function TeacherPage() {
   const [stats, setStats] = useState<TeacherStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('pending')
+  const [keyword, setKeyword] = useState('')
+  const [typeFilter, setTypeFilter] = useState<SubmissionType | 'all'>('all')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -82,6 +85,20 @@ export default function TeacherPage() {
 
   const TYPE_ORDER: SubmissionType[] = ['fragment', 'conceptualization', 'session', 'mood']
 
+  const filterList = (list: SubmissionListItem[]) => {
+    const query = keyword.trim().toLowerCase()
+    return list.filter((item) => {
+      const typeMatches = typeFilter === 'all' || item.type === typeFilter
+      if (!typeMatches) return false
+      if (!query) return true
+      const searchable = [item.student_name, item.student_no, item.title, item.group, item.sub]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return searchable.includes(query)
+    })
+  }
+
   const renderItemCard = (item: SubmissionListItem, isPendingTab: boolean) => (
     <Card key={item.id} onClick={() => openGrade(item.id)}>
       <CardContent className="p-4">
@@ -120,7 +137,7 @@ export default function TeacherPage() {
     </Card>
   )
 
-  const renderList = (list: SubmissionListItem[], isPendingTab: boolean) => {
+  const renderList = (list: SubmissionListItem[], total: number, isPendingTab: boolean) => {
     if (loading) {
       return (
         <View className="flex flex-col gap-3">
@@ -134,7 +151,7 @@ export default function TeacherPage() {
         <View className="flex flex-col items-center gap-2 py-12">
           <ClipboardCheck size={36} color="#9AA19A" />
           <Text className="block text-sm text-muted-foreground">
-            {isPendingTab ? '暂无待处理作业' : '暂无已处理记录'}
+            {total > 0 ? '没有符合筛选条件的作业' : (isPendingTab ? '暂无待处理作业' : '暂无已处理记录')}
           </Text>
         </View>
       )
@@ -388,10 +405,30 @@ export default function TeacherPage() {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="pending">
-            <View className="pt-3">{renderList(pending, true)}</View>
+            <View className="pt-3">
+              <FilterBar
+                keyword={keyword}
+                onKeywordChange={setKeyword}
+                typeFilter={typeFilter}
+                onTypeFilterChange={setTypeFilter}
+                count={filterList(pending).length}
+                total={pending.length}
+              />
+              {renderList(filterList(pending), pending.length, true)}
+            </View>
           </TabsContent>
           <TabsContent value="graded">
-            <View className="pt-3">{renderList(graded, false)}</View>
+            <View className="pt-3">
+              <FilterBar
+                keyword={keyword}
+                onKeywordChange={setKeyword}
+                typeFilter={typeFilter}
+                onTypeFilterChange={setTypeFilter}
+                count={filterList(graded).length}
+                total={graded.length}
+              />
+              {renderList(filterList(graded), graded.length, false)}
+            </View>
           </TabsContent>
           <TabsContent value="overview">
             <View className="pt-3">
@@ -406,6 +443,61 @@ export default function TeacherPage() {
           </TabsContent>
         </Tabs>
       </View>
+    </View>
+  )
+}
+
+function FilterBar({
+  keyword,
+  onKeywordChange,
+  typeFilter,
+  onTypeFilterChange,
+  count,
+  total,
+}: {
+  keyword: string
+  onKeywordChange: (value: string) => void
+  typeFilter: SubmissionType | 'all'
+  onTypeFilterChange: (value: SubmissionType | 'all') => void
+  count: number
+  total: number
+}) {
+  const options: { value: SubmissionType | 'all'; label: string }[] = [
+    { value: 'all', label: '全部' },
+    { value: 'fragment', label: '片段' },
+    { value: 'conceptualization', label: '概念化' },
+    { value: 'session', label: '完整咨询' },
+    { value: 'mood', label: '周记' },
+  ]
+
+  return (
+    <View className="mb-3">
+      <Input
+        value={keyword}
+        onInput={(event) => onKeywordChange(event.detail.value)}
+        placeholder="搜索姓名、学号或练习名称"
+        className="bg-secondary border-0 mb-3"
+      />
+      <ScrollView scrollX>
+        <View className="flex flex-row gap-2">
+          {options.map((option) => {
+            const active = typeFilter === option.value
+            return (
+              <View
+                key={option.value}
+                className="rounded-full px-3 py-2"
+                style={{ backgroundColor: active ? '#5B8C7B' : 'rgba(91,140,123,0.12)' }}
+                onClick={() => onTypeFilterChange(option.value)}
+              >
+                <Text className="block text-sm whitespace-nowrap" style={{ color: active ? '#ffffff' : '#426B5C' }}>
+                  {option.label}
+                </Text>
+              </View>
+            )
+          })}
+        </View>
+      </ScrollView>
+      <Text className="block text-xs text-muted-foreground mt-3">显示 {count} / {total} 份作业</Text>
     </View>
   )
 }
