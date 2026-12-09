@@ -62,21 +62,30 @@ let HomeworkService = class HomeworkService {
         return { list: (data ?? []) };
     }
     async listTeacher(status) {
-        let query = this.client()
-            .from('submissions')
-            .select('id, student_name, type, title, group, sub, status, score, created_at')
-            .order('created_at', { ascending: false })
-            .limit(300);
-        if (status === 'pending') {
-            query = query.eq('status', 'pending');
+        const list = [];
+        const pageSize = 500;
+        for (let offset = 0;; offset += pageSize) {
+            let query = this.client()
+                .from('submissions')
+                .select('id, student_name, student_id, type, title, group, sub, status, score, comment, graded_at, created_at')
+                .order('created_at', { ascending: false })
+                .order('id', { ascending: false })
+                .range(offset, offset + pageSize - 1);
+            if (status === 'pending') {
+                query = query.eq('status', 'pending');
+            }
+            else if (status === 'graded') {
+                query = query.in('status', ['graded', 'reviewed']);
+            }
+            const { data, error } = await query;
+            if (error)
+                throw new Error(`查询失败: ${error.message}`);
+            const page = data ?? [];
+            list.push(...page);
+            if (page.length < pageSize)
+                break;
         }
-        else if (status === 'graded') {
-            query = query.in('status', ['graded', 'reviewed']);
-        }
-        const { data, error } = await query;
-        if (error)
-            throw new Error(`查询失败: ${error.message}`);
-        return { list: (data ?? []) };
+        return { list };
     }
     async detail(id) {
         if (!Number.isFinite(id))

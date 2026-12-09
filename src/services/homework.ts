@@ -17,6 +17,7 @@ export interface SubmissionListItem {
   graded_at: string | null
   created_at: string
   student_no?: string
+  student_id?: string
 }
 
 export interface SubmissionDetail extends SubmissionListItem {

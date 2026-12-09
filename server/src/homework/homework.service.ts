@@ -87,20 +87,28 @@ export class HomeworkService {
 
   // 教师查看全部（可按状态过滤）
   async listTeacher(status?: string) {
-    let query = this.client()
-      .from('submissions')
-      .select('id, student_name, type, title, group, sub, status, score, created_at')
-      .order('created_at', { ascending: false })
-      .limit(300)
-    if (status === 'pending') {
-      query = query.eq('status', 'pending')
-    } else if (status === 'graded') {
-      // “已处理”包含：已批改（有评分的作业）与已查看（情绪记录）
-      query = query.in('status', ['graded', 'reviewed'])
+    const list: unknown[] = []
+    const pageSize = 500
+    // 分页读取，避免旧的 300 条限制或数据库默认返回上限截断成绩册。
+    for (let offset = 0; ; offset += pageSize) {
+      let query = this.client()
+        .from('submissions')
+        .select('id, student_name, student_id, type, title, group, sub, status, score, comment, graded_at, created_at')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(offset, offset + pageSize - 1)
+      if (status === 'pending') {
+        query = query.eq('status', 'pending')
+      } else if (status === 'graded') {
+        query = query.in('status', ['graded', 'reviewed'])
+      }
+      const { data, error } = await query
+      if (error) throw new Error(`查询失败: ${error.message}`)
+      const page = data ?? []
+      list.push(...page)
+      if (page.length < pageSize) break
     }
-    const { data, error } = await query
-    if (error) throw new Error(`查询失败: ${error.message}`)
-    return { list: (data ?? []) as unknown[] }
+    return { list }
   }
 
   // 详情（学生本人或教师都可看完整内容）
